@@ -41,12 +41,12 @@
     "prepack": "pnpm run build && cp ../../README.md README.md"
   },
   "dependencies": {
-    "@oxlint/plugins": "^1.93.0"
+    "@oxlint/plugins": "^1.97.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "oxfmt": "^0.78.0",
-    "oxlint": "^1.93.0",
+    "@types/node": "^26.6.11",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
     "typescript": "^7.0.2"
   },
   "engines": {

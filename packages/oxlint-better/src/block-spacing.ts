@@ -3,9 +3,10 @@ import type { Comment, CreateRule, ESTree, Plugin, Token } from '@oxlint/plugins
 type CheckStatementsInput = { statements: ESTree.Statement[] };
 type IsDeclarationInput = { node: ESTree.Node };
 type FindExpectationInput = { node: ESTree.Node };
-type FindMethodReceiverInput = { node: ESTree.Node };
+type FindMethodInput = { node: ESTree.Node };
+type Method = { receiver: ESTree.Node | null; call: ESTree.CallExpression };
 
-const findMethodReceiver = ({ node }: FindMethodReceiverInput): ESTree.Node | null => {
+const findMethod = ({ node }: FindMethodInput): Method | null => {
   let current = node;
 
   while (current.type === 'AwaitExpression' || current.type === 'ChainExpression') {
@@ -16,6 +17,7 @@ const findMethodReceiver = ({ node }: FindMethodReceiverInput): ESTree.Node | nu
     return null;
   }
 
+  const call = current;
   current = current.callee.object;
 
   while (current.type === 'MemberExpression' || current.type === 'CallExpression') {
@@ -23,7 +25,8 @@ const findMethodReceiver = ({ node }: FindMethodReceiverInput): ESTree.Node | nu
   }
 
   const receiver = current.type === 'Identifier' ? current : null;
-  return receiver;
+  const method = { receiver, call };
+  return method;
 };
 
 const findExpectation = ({ node }: FindExpectationInput): ESTree.CallExpression | null => {
@@ -110,22 +113,31 @@ const blockSpacing: CreateRule = {
           methodDeclaration = previous;
         }
 
-        const receiver =
+        const method =
           statement.type === 'ExpressionStatement'
-            ? findMethodReceiver({ node: statement.expression })
+            ? findMethod({ node: statement.expression })
             : null;
+        const variables =
+          method !== null && methodDeclaration !== null
+            ? source.getDeclaredVariables(methodDeclaration)
+            : [];
+        const referencesDeclaration = (node: ESTree.Node) => {
+          if (node.type !== 'Identifier') return false;
+
+          const matches = variables.some((variable) =>
+            variable.references.some(
+              ({ identifier }) =>
+                identifier.range[0] === node.range[0] && identifier.range[1] === node.range[1],
+            ),
+          );
+          return matches;
+        };
         const declarationMethod =
-          methodDeclaration !== null &&
-          receiver !== null &&
-          source
-            .getDeclaredVariables(methodDeclaration)
-            .some((variable) =>
-              variable.references.some(
-                ({ identifier }) =>
-                  identifier.range[0] === receiver.range[0] &&
-                  identifier.range[1] === receiver.range[1],
-              ),
-            );
+          method !== null && method.receiver !== null && referencesDeclaration(method.receiver);
+        const declarationArgument =
+          previous.type === 'VariableDeclaration' &&
+          method !== null &&
+          method.call.arguments.some(referencesDeclaration);
 
         if (!declarationMethod) {
           methodDeclaration = null;
@@ -191,7 +203,7 @@ const blockSpacing: CreateRule = {
           (statement.argument?.type === 'JSXElement' || statement.argument?.type === 'JSXFragment');
         const compactBoundary =
           !renderReturn &&
-          ((declarationMethod && !multilineBoundary) ||
+          (((declarationMethod || declarationArgument) && !multilineBoundary) ||
             declarationReturn ||
             declarationGuard ||
             guardReturn ||

@@ -97,11 +97,43 @@ app.all('/stream', (c) => {
       'const { client } = services;\nclient?.connect();\nclient[method](data);\nclient.configure().send(data);',
   },
   {
-    name: 'separates methods of another variable and calls with the variable as argument',
+    name: 'keeps a delegated yield with the method that receives its result',
+    input: `function* run() {
+  for (const action of actions) {
+    const result = yield* runTool({ action, tools: phaseTools });
+    results.push(result);
+  }
+}`,
+    expected: `function* run() {
+  for (const action of actions) {
+    const result = yield* runTool({ action, tools: phaseTools });
+    results.push(result);
+  }
+}`,
+  },
+  {
+    name: 'keeps declarations with methods that take direct arguments',
     input:
-      'const client = createClient();\nother.connect(client);\nconst request = createRequest();\nclient.send(request);',
+      'const client = createClient();\n\nother.connect(client);\nconst request = createRequest();\n\nclient.send(request);',
     expected:
-      'const client = createClient();\n\nother.connect(client);\n\nconst request = createRequest();\n\nclient.send(request);',
+      'const client = createClient();\nother.connect(client);\n\nconst request = createRequest();\nclient.send(request);',
+  },
+  {
+    name: 'matches a destructured variable after another argument in an awaited optional call',
+    input: 'const { value } = data;\n\nawait storage?.save(key, value);',
+    expected: 'const { value } = data;\nawait storage?.save(key, value);',
+  },
+  {
+    name: 'separates unrelated arguments, nested arguments and standalone calls',
+    input:
+      'const a = 1;\nobj.use(other);\n\nconst b = 2;\nobj.use(wrap(b));\n\nconst c = 3;\nuse(c);',
+    expected:
+      'const a = 1;\n\nobj.use(other);\n\nconst b = 2;\n\nobj.use(wrap(b));\n\nconst c = 3;\n\nuse(c);',
+  },
+  {
+    name: 'preserves comments and separates multiline method calls with direct arguments',
+    input: 'const a = 1;\n\n// Save value\nobj.save(a);\n\nconst b = 2;\nobj.save(\n  b,\n);',
+    expected: 'const a = 1;\n\n// Save value\nobj.save(a);\n\nconst b = 2;\n\nobj.save(\n  b,\n);',
   },
   {
     name: 'does not treat a method name as a reference to the declaration',
@@ -159,9 +191,9 @@ app.all('/stream', (c) => {
     expected: 'const user = getUser();\nexpect(user).toEqual({\n  name: input.name,\n});',
   },
   {
-    name: 'separates expectations of a different variable',
+    name: 'keeps declarations with direct matcher arguments',
     input: 'const user = getUser();\nexpect(other).toEqual(user);',
-    expected: 'const user = getUser();\n\nexpect(other).toEqual(user);',
+    expected: 'const user = getUser();\nexpect(other).toEqual(user);',
   },
   {
     name: 'does not treat an expected property name as a variable reference',
@@ -434,7 +466,6 @@ app.all('/stream', (c) => {
 });`,
     expected: `controls.on('connection', (ws, { token, userId }: { token: string; userId: string }) => {
   const session: Session = { ws, token, userId, hosts: [], streams: new Set(), alive: true };
-
   sessions.add(session);
 
   const timer = setTimeout(() => ws.terminate(), 5000);
